@@ -1,0 +1,24 @@
+# Local AI Image Moderation Application - Python Dependencies
+# Compatible with Python 3.12 (64-bit) on Windows.
+#
+# TIP for Windows laptops without a CUDA GPU (saves ~2 GB disk space):
+# Install CPU-only PyTorch first, then install the rest of this file:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+
+# Deep Learning & Pretrained AI Model (local inference via Falconsai/nsfw_image_detection)
+torch>=2.4.0
+transformers>=4.51.0
+safetensors>=0.4.3
+
+# Image Loading & Preprocessing
+pillow>=10.3.0
+opencv-python>=4.9.0
+
+# Frontend, Data Tables & Analytics
+streamlit>=1.38.0
+pandas>=2.2.0
+plotly>=5.22.0
+
+# Automated Testing
+pytest>=8.0.0

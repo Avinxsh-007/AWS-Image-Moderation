@@ -1,0 +1,18 @@
+{
+  "Comment": "Undeployed Amazon Athena workgroup configuration with Engine v3, configurable output location, and scan cap.",
+  "Name": "<YOUR_ATHENA_WORKGROUP>",
+  "Configuration": {
+    "EngineVersion": {
+      "SelectedEngineVersion": "Athena engine version 3"
+    },
+    "ResultConfiguration": {
+      "OutputLocation": "s3://<YOUR_UNIQUE_S3_BUCKET>/<YOUR_ATHENA_RESULTS_PREFIX>",
+      "EncryptionConfiguration": {
+        "EncryptionOption": "SSE_S3"
+      }
+    },
+    "EnforceWorkGroupConfiguration": false,
+    "PublishCloudWatchMetricsEnabled": true,
+    "BytesScannedCutoffPerQuery": 104857600
+  }
+}

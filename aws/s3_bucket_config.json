@@ -1,0 +1,62 @@
+{
+  "Comment": "Undeployed Amazon S3 bucket configuration template for local review only.",
+  "BucketName": "<YOUR_UNIQUE_S3_BUCKET>",
+  "Region": "<YOUR_REGION>",
+  "PublicAccessBlockConfiguration": {
+    "BlockPublicAcls": true,
+    "IgnorePublicAcls": true,
+    "BlockPublicPolicy": true,
+    "RestrictPublicBuckets": true
+  },
+  "ServerSideEncryptionConfiguration": {
+    "Rules": [
+      {
+        "ApplyServerSideEncryptionByDefault": {
+          "SSEAlgorithm": "AES256"
+        },
+        "BucketKeyEnabled": true
+      }
+    ]
+  },
+  "Prefixes": {
+    "UploadsPrefix": "uploads/",
+    "ResultsPrefix": "results/",
+    "AthenaQueryResultsPrefix": "<YOUR_ATHENA_RESULTS_PREFIX>"
+  },
+  "NotificationConfiguration": {
+    "Comment": "Trigger Lambda ONLY on uploads/ to prevent recursive invocation when Lambda writes JSON to results/.",
+    "LambdaFunctionConfigurations": [
+      {
+        "Id": "TriggerImageModerationOnUpload",
+        "LambdaFunctionArn": "arn:aws:lambda:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:function:<YOUR_LAMBDA_FUNCTION_NAME>",
+        "Events": [
+          "s3:ObjectCreated:*"
+        ],
+        "Filter": {
+          "Key": {
+            "FilterRules": [
+              {
+                "Name": "prefix",
+                "Value": "uploads/"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "LifecycleConfiguration": {
+    "Rules": [
+      {
+        "ID": "ExpireTemporaryAthenaQueryOutputs",
+        "Status": "Enabled",
+        "Filter": {
+          "Prefix": "<YOUR_ATHENA_RESULTS_PREFIX>"
+        },
+        "Expiration": {
+          "Days": 14
+        }
+      }
+    ]
+  }
+}

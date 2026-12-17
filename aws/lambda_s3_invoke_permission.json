@@ -1,0 +1,9 @@
+{
+  "Comment": "Undeployed AWS Lambda resource-based permission allowing S3 uploads bucket to invoke Lambda.",
+  "FunctionName": "<YOUR_LAMBDA_FUNCTION_NAME>",
+  "StatementId": "AllowS3UploadsBucketInvokeLambda",
+  "Action": "lambda:InvokeFunction",
+  "Principal": "s3.amazonaws.com",
+  "SourceArn": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>",
+  "SourceAccount": "<YOUR_AWS_ACCOUNT_ID>"
+}

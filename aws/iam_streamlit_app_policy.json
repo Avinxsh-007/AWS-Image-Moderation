@@ -1,0 +1,89 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UploadTestImagesToUploadsPrefix",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/uploads/*"
+    },
+    {
+      "Sid": "ReadImagesResultsAndAthenaOutputs",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/uploads/*",
+        "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/results/*",
+        "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/<YOUR_ATHENA_RESULTS_PREFIX>*"
+      ]
+    },
+    {
+      "Sid": "WriteAthenaQueryOutputFiles",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/<YOUR_ATHENA_RESULTS_PREFIX>*"
+    },
+    {
+      "Sid": "DeleteScopedTestModerationObjectsOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/uploads/*",
+        "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/results/*"
+      ]
+    },
+    {
+      "Sid": "AllowBucketLocationAndScopedPrefixListing",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketLocation",
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "uploads/*",
+            "results/*",
+            "<YOUR_ATHENA_RESULTS_PREFIX>*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RunScopedAthenaQueries",
+      "Effect": "Allow",
+      "Action": [
+        "athena:StartQueryExecution",
+        "athena:GetQueryExecution",
+        "athena:GetQueryResults",
+        "athena:StopQueryExecution"
+      ],
+      "Resource": "arn:aws:athena:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:workgroup/<YOUR_ATHENA_WORKGROUP>"
+    },
+    {
+      "Sid": "ReadGlueCatalogMetadataForAthena",
+      "Effect": "Allow",
+      "Action": [
+        "glue:GetDatabase",
+        "glue:GetDatabases",
+        "glue:GetTable",
+        "glue:GetTables",
+        "glue:GetPartitions"
+      ],
+      "Resource": [
+        "arn:aws:glue:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:catalog",
+        "arn:aws:glue:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:database/<YOUR_ATHENA_DATABASE>",
+        "arn:aws:glue:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:table/<YOUR_ATHENA_DATABASE>/<YOUR_ATHENA_TABLE>"
+      ]
+    }
+  ]
+}

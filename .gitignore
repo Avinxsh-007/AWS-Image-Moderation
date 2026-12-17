@@ -1,0 +1,47 @@
+# Local Python virtual environment
+.venv/
+venv/
+env/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Downloaded AI model weights (large local files, downloaded on first run)
+local_models/*
+!local_models/.gitkeep
+
+# Local uploaded test images (kept private on laptop)
+test_data/*
+!test_data/.gitkeep
+
+# Local SQLite database and exported history files
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite*
+data/*.csv
+!data/.gitkeep
+
+# Secrets, credentials, and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.streamlit/secrets.toml
+.huggingface/
+
+# Logs, temporary files, build artifacts, and OS/editor files
+*.log
+*.tmp
+*.bak
+dist/
+build/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,63 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadUploadedImagesFromUploadsPrefixOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/uploads/*"
+    },
+    {
+      "Sid": "ReadAndWriteModerationJsonInResultsPrefixOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>/results/*"
+    },
+    {
+      "Sid": "ScopedListBucketForHeadObject404Handling",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::<YOUR_UNIQUE_S3_BUCKET>",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "uploads/*",
+            "results/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RunRekognitionImageModeration",
+      "Effect": "Allow",
+      "Action": [
+        "rekognition:DetectModerationLabels"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "WriteLambdaLogsToCloudWatch",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup"
+      ],
+      "Resource": "arn:aws:logs:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:log-group:/aws/lambda/<YOUR_LAMBDA_FUNCTION_NAME>"
+    },
+    {
+      "Sid": "StreamLambdaLogEvents",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:<YOUR_REGION>:<YOUR_AWS_ACCOUNT_ID>:log-group:/aws/lambda/<YOUR_LAMBDA_FUNCTION_NAME>:*"
+    }
+  ]
+}
