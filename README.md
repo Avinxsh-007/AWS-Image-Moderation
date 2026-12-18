@@ -47,47 +47,40 @@ This project is the standalone, local testing and learning prototype for an auto
 
 ---
 
-## 3. Screenshots (Placeholders)
+## 3. Application Screenshots
 
-> Screenshots are not yet captured in this repository. Before final project submission, save PNG captures of your running dashboard under `docs/screenshots/` using the filenames below:
+### Dashboard Overview
+![Dashboard](docs/screenshots/01_dashboard_overview.png)
 
-| Dashboard Section | Placeholder Path | What to Capture |
-| :--- | :--- | :--- |
-| **Dashboard Overview** | `docs/screenshots/01_dashboard_overview.png` | Compact Cyber-SOC header, horizontal navbar, 4 KPI cards, timeline/donut charts, and recent SQLite table |
-| **Image Upload** | `docs/screenshots/02_image_upload.png` | File uploader, image preview card, dimensions, and `Analyze Image Locally` action |
-| **Moderation Results** | `docs/screenshots/03_moderation_results.png` | Verdict card with `SAFE`/`FLAGGED`/`REVIEW` badge, predicted class (`normal`/`nsfw`), confidence %, and probability bar chart |
-| **Moderation History** | `docs/screenshots/04_moderation_history.png` | Searchable & filterable SQLite ledger and confirmation-gated clear panel |
-| **Analytics** | `docs/screenshots/05_analytics.png` | 2×2 Plotly analytics grid (decisions, categories, confidence histogram, activity timeline) |
-| **Settings** | `docs/screenshots/06_settings.png` | Threshold sliders (`safe_threshold`, `flag_threshold`, margin, floor) and Local Environment Status panel |
-| **About** | `docs/screenshots/07_about.png` | Local architecture pipeline, model scope/limitations, and privacy notes |
+### Image Upload
+![Image Upload](docs/screenshots/02_image_upload.png)
+
+### Moderation Results
+![Moderation Results](docs/screenshots/03_moderation_results.png)
+
+### History and Analytics
+![History and Analytics](docs/screenshots/04_history_analytics.png)
+
+### Settings
+![Settings](docs/screenshots/05_settings.png)
 
 ---
 
 ## 4. Architecture of the Current Local Prototype
 
 ```text
-User Uploads Image (.jpg / .jpeg / .png / .webp)
-        │
-        ▼
-Streamlit Cyber-SOC Frontend (app.py + frontend/pages.py)
-        │
-        ▼
-Image Validation & RGB Conversion (utils/image_utils.py: Pillow + OpenCV)
-        │
-        ▼
-Local AI Model (models/classifier.py: Falconsai/nsfw_image_detection on CPU / optional GPU)
-        │
-        ▼
-Predicted Class (normal / nsfw) + Softmax Confidence Score
-        │
-        ▼
-Moderation Decision Engine (services/decision_engine.py → SAFE / FLAGGED / REVIEW)
-        │
-        ├──► Save test copy in test_data/ (original file untouched)
-        └──► Persist record in data/moderation_history.db (database/sqlite_store.py)
-        │
-        ▼
-Dashboard Overview, Moderation History & Plotly Analytics
+## Architecture
+
+The project currently runs using a local AI inference pipeline.
+AWS integration is planned as the next development phase.
+
+### 1. Current Local Architecture
+
+![Local Architecture](docs/architecture/local-architecture.png)
+
+### 2. Planned AWS Architecture
+
+![AWS Architecture](docs/architecture/aws-architecture.png)
 ```
 
 ---
