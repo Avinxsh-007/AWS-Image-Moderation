@@ -47,22 +47,7 @@ This project is the standalone, local testing and learning prototype for an auto
 
 ---
 
-## 3. Application Screenshots
 
-### Dashboard Overview
-![Dashboard](docs/screenshots/01_dashboard_overview.png)
-
-### Image Upload
-![Image Upload](docs/screenshots/02_image_upload.png)
-
-### Moderation Results
-![Moderation Results](docs/screenshots/03_moderation_results.png)
-
-### History and Analytics
-![History and Analytics](docs/screenshots/04_history_analytics.png)
-
-### Settings
-![Settings](docs/screenshots/05_settings.png)
 
 ---
 
