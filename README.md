@@ -1,4 +1,6 @@
-# Local AI Image Moderation Prototype (`Falconsai/nsfw_image_detection`)
+# Cloud-Based Automated Image Moderation Pipeline Using AWS Rekognition
+
+### Local AI Prototype — AWS Integration in Progress
 
 > **Release Scope (Local-Only Prototype — Ready for GitHub):**
 > - **Active Today (100% Local):** Runs [`Falconsai/nsfw_image_detection`](https://huggingface.co/Falconsai/nsfw_image_detection) locally via Python, PyTorch, and Hugging Face Transformers with a dark Cyber-SOC **Streamlit** dashboard, **Plotly** analytics, and local **SQLite** history.
