@@ -111,6 +111,8 @@ def test_athena_workgroup_and_sql_match_record_schema() -> None:
 
     sql_text = (AWS_DIR / "athena_setup.sql").read_text(encoding="utf-8")
     assert "CREATE EXTERNAL TABLE" in sql_text
+    assert "ALTER TABLE" in sql_text
+    assert "ADD COLUMNS" in sql_text
     assert "JsonSerDe" in sql_text
     for col in (
         "filename",
@@ -118,6 +120,9 @@ def test_athena_workgroup_and_sql_match_record_schema() -> None:
         "predicted_label",
         "confidence",
         "all_scores",
+        "rekognition_labels",
+        "moderation_labels",
+        "processing_mode",
         "decision",
         "processing_time_ms",
         "explanation",

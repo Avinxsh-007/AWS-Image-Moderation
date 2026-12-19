@@ -77,6 +77,85 @@ def _parse_athena_map_or_json(raw_val: Optional[str]) -> Dict[str, float]:
     return {}
 
 
+
+def _parse_labels_json(raw_val: Optional[str]) -> List[Dict[str, Any]]:
+    """Parse Athena JSON-formatted array of Rekognition label dicts safely."""
+    if not raw_val:
+        return []
+
+    text = raw_val.strip()
+    if not text or text in ("[]", "null"):
+        return []
+
+    try:
+        parsed = json.loads(text)
+    except (ValueError, TypeError):
+        return []
+
+    if not isinstance(parsed, list):
+        return []
+
+    normalized: List[Dict[str, Any]] = []
+
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+
+        name = str(
+            item.get("name") or item.get("Name") or ""
+        ).strip()
+
+        if not name:
+            continue
+
+        raw_conf = item.get("raw_confidence")
+
+        if raw_conf is None:
+            raw_conf = item.get("Confidence")
+
+        if raw_conf is None:
+            raw_conf = item.get("confidence", 0.0)
+
+        try:
+            raw_pct = float(raw_conf)
+        except (TypeError, ValueError):
+            continue
+
+        if not 0.0 <= raw_pct <= 100.0:
+            continue
+
+        # Rekognition confidence is expressed as a percentage.
+        norm_conf = raw_pct / 100.0
+
+        parent = str(
+            item.get("parent_name")
+            or item.get("ParentName")
+            or item.get("parentname")
+            or ""
+        ).strip()
+
+        normalized.append({
+            "name": name,
+            "parent_name": parent,
+            "confidence": round(norm_conf, 6),
+            "raw_confidence": round(raw_pct, 4),
+        })
+
+    return normalized
+
+
+def _normalize_legacy_decision(raw_status: Optional[str]) -> str:
+    """Map legacy Athena status values cleanly onto SAFE / FLAGGED / REVIEW."""
+    val = str(raw_status or "").strip().upper()
+    if val in ("SAFE", "FLAGGED", "REVIEW"):
+        return val
+    if val in ("CLEAN", "APPROVED", "NORMAL", "OK"):
+        return "SAFE"
+    if val in ("UNSAFE", "BLOCKED", "REJECTED"):
+        return "FLAGGED"
+    return "REVIEW"
+
+
 def _to_optional_int(val: Optional[str]) -> Optional[int]:
     if val is None or str(val).strip() == "":
         return None
@@ -262,7 +341,7 @@ class AthenaHistoryStore:
         params: List[str] = []
 
         if search_query and search_query.strip():
-            clauses.append("LOWER(filename) LIKE ?")
+            clauses.append("LOWER(COALESCE(filename, regexp_extract(image, '[^/]+$', 1), '')) LIKE ?")
             params.append(f"%{search_query.strip().lower()}%")
 
         if decisions:
@@ -270,55 +349,94 @@ class AthenaHistoryStore:
             if not allowed_decisions:
                 return []
             placeholders = ", ".join("?" for _ in allowed_decisions)
-            clauses.append(f"decision IN ({placeholders})")
+            clauses.append(f"UPPER(COALESCE(decision, status, 'REVIEW')) IN ({placeholders})")
             params.extend(allowed_decisions)
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         limit_sql = f"LIMIT {int(limit)}" if limit is not None and int(limit) > 0 else ""
 
+        # Backward-compatible COALESCE / TRY projection supports both existing 6-column
+        # moderation_results records (image, bucket, status, moderation_labels, ...) and
+        # new dual-compatible Lambda JSON records.
         sql = (
-            f"SELECT id, filename, s3_key, predicted_label, confidence, all_scores, "
-            f"decision, processing_time_ms, explanation, limitations_note, "
-            f"model_id, width, height, mode, timestamp "
+            f"SELECT "
+            f"COALESCE(id, image) AS id, "
+            f"COALESCE(filename, regexp_extract(image, '[^/]+$', 1)) AS filename, "
+            f"COALESCE(s3_key, image) AS s3_key, "
+            f"COALESCE(predicted_label, '') AS predicted_label, "
+            f"COALESCE(confidence, 0.0) AS confidence, "
+            f"all_scores, "
+            f"COALESCE(decision, status, 'REVIEW') AS decision, "
+            f"COALESCE(processing_time_ms, 0.0) AS processing_time_ms, "
+            f"COALESCE(explanation, '') AS explanation, "
+            f"COALESCE(limitations_note, '') AS limitations_note, "
+            f"COALESCE(model_id, concat('aws-rekognition:', COALESCE(moderation_model_version, 'DetectModerationLabels'))) AS model_id, "
+            f"COALESCE(processing_mode, 'aws') AS processing_mode, "
+            f"width, height, mode, "
+            f"COALESCE(timestamp, processed_at, '') AS timestamp, "
+            f"TRY(json_format(CAST(rekognition_labels AS JSON))) AS rekognition_labels_json, "
+            f"TRY(json_format(CAST(moderation_labels AS JSON))) AS moderation_labels_json "
             f"FROM {self.database}.{self.table} "
             f"{where_sql} "
-            f"ORDER BY timestamp DESC {limit_sql}"
+            f"ORDER BY COALESCE(timestamp, processed_at, '') DESC {limit_sql}"
         ).strip()
 
         raw_rows = self._execute_query(sql, parameters=params or None)
         records: List[Dict[str, Any]] = []
         for row in raw_rows:
-            padded = row + [None] * max(0, 15 - len(row))
+            padded = row + [None] * max(0, 18 - len(row))
+            parsed_rek = _parse_labels_json(padded[16]) or _parse_labels_json(padded[17])
+            parsed_scores = _parse_athena_map_or_json(padded[5])
+            if not parsed_scores and parsed_rek:
+                for lbl in parsed_rek:
+                    name = lbl["name"]
+                    if name not in parsed_scores or lbl["confidence"] > parsed_scores[name]:
+                        parsed_scores[name] = lbl["confidence"]
+
+            predicted_label = padded[3] or ""
+            confidence = _to_float(padded[4], 0.0)
+            if not predicted_label:
+                if parsed_rek:
+                    top_lbl = max(parsed_rek, key=lambda x: x["confidence"])
+                    predicted_label = top_lbl["name"]
+                    confidence = top_lbl["confidence"]
+                else:
+                    predicted_label = "safe_normal"
+
             records.append(
                 {
                     "id": padded[0],
                     "filename": padded[1] or "",
                     "s3_key": padded[2] or "",
                     "local_image_path": None,
-                    "predicted_label": padded[3] or "",
-                    "confidence": _to_float(padded[4], 0.0),
-                    "all_scores": _parse_athena_map_or_json(padded[5]),
-                    "decision": padded[6] or "REVIEW",
+                    "predicted_label": predicted_label,
+                    "confidence": confidence,
+                    "all_scores": parsed_scores,
+                    "rekognition_labels": parsed_rek,
+                    "decision": _normalize_legacy_decision(padded[6]),
                     "processing_time_ms": _to_float(padded[7], 0.0),
-                    "explanation": padded[8] or "",
+                    "explanation": padded[8] or (
+                        "Legacy Athena record loaded from existing moderation_results schema."
+                    ),
                     "limitations_note": padded[9] or REKOGNITION_LIMITATIONS_NOTE,
                     "model_id": padded[10] or "aws-rekognition",
-                    "width": _to_optional_int(padded[11]),
-                    "height": _to_optional_int(padded[12]),
-                    "mode": padded[13],
-                    "timestamp": padded[14] or "",
+                    "processing_mode": padded[11] or "aws",
+                    "width": _to_optional_int(padded[12]),
+                    "height": _to_optional_int(padded[13]),
+                    "mode": padded[14],
+                    "timestamp": padded[15] or "",
                 }
             )
         return records
 
     def get_summary_metrics(self) -> Dict[str, Any]:
-        """Compute KPI counts and averages using an Athena SQL aggregation query."""
+        """Compute KPI counts and averages using a backward-compatible Athena SQL query."""
         sql = (
             f"SELECT "
             f"COUNT(*) AS total, "
-            f"COALESCE(SUM(CASE WHEN decision = 'SAFE' THEN 1 ELSE 0 END), 0) AS safe_count, "
-            f"COALESCE(SUM(CASE WHEN decision = 'FLAGGED' THEN 1 ELSE 0 END), 0) AS flagged_count, "
-            f"COALESCE(SUM(CASE WHEN decision = 'REVIEW' THEN 1 ELSE 0 END), 0) AS review_count, "
+            f"COALESCE(SUM(CASE WHEN UPPER(COALESCE(decision, status, '')) IN ('SAFE', 'CLEAN', 'APPROVED', 'NORMAL', 'OK') THEN 1 ELSE 0 END), 0) AS safe_count, "
+            f"COALESCE(SUM(CASE WHEN UPPER(COALESCE(decision, status, '')) IN ('FLAGGED', 'UNSAFE', 'BLOCKED', 'REJECTED') THEN 1 ELSE 0 END), 0) AS flagged_count, "
+            f"COALESCE(SUM(CASE WHEN UPPER(COALESCE(decision, status, 'REVIEW')) NOT IN ('SAFE', 'CLEAN', 'APPROVED', 'NORMAL', 'OK', 'FLAGGED', 'UNSAFE', 'BLOCKED', 'REJECTED') THEN 1 ELSE 0 END), 0) AS review_count, "
             f"COALESCE(AVG(confidence), 0.0) AS avg_confidence, "
             f"COALESCE(AVG(processing_time_ms), 0.0) AS avg_processing_time_ms "
             f"FROM {self.database}.{self.table}"

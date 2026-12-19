@@ -89,6 +89,7 @@ class ImageModerationService:
             "processing_time_ms": float(result.processing_time_ms),
             "explanation": result.explanation,
             "model_id": result.model_id,
+            "processing_mode": "local",
             "width": metadata["width"],
             "height": metadata["height"],
             "mode": metadata["mode"],

@@ -11,7 +11,7 @@ All files in `aws/` are **local, undeployed configuration templates** prepared f
 | `iam_lambda_permissions_policy.json` | Scoped Lambda permissions: read `uploads/*`, write JSON to `results/*`, call `rekognition:DetectModerationLabels`, and write CloudWatch logs. |
 | `iam_streamlit_app_policy.json` | Scoped dashboard permissions: upload to `uploads/*`, read results/images, run Athena queries in your workgroup, and read Glue table metadata. |
 | `athena_workgroup_config.json` | Athena workgroup template with configurable S3 output location, `SSE_S3` encryption, and a 100 MB per-query scan safety cutoff. |
-| `athena_setup.sql` | Glue/Athena external table DDL matching the standardized moderation record schema over `s3://<YOUR_UNIQUE_S3_BUCKET>/results/`. |
+| `athena_setup.sql` | Non-destructive `ALTER TABLE ADD COLUMNS` migration guide (preserving existing `moderation_results` records) plus `CREATE EXTERNAL TABLE` DDL for fresh setups over `s3://<YOUR_UNIQUE_S3_BUCKET>/results/`. |
 
 ## Key Safety Design Choices
 

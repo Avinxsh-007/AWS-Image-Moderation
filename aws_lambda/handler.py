@@ -7,6 +7,7 @@ can be packaged independently for AWS Lambda in a later deployment milestone.
 from datetime import datetime, timezone
 import hashlib
 import json
+import logging
 import os
 from pathlib import PurePosixPath
 import time
@@ -22,7 +23,11 @@ from aws_lambda.rekognition_policy import (
     evaluate_rekognition_labels,
 )
 
-SUPPORTED_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+logger = logging.getLogger(__name__)
+
+# Amazon Rekognition DetectModerationLabels (S3Object) accepts JPEG and PNG only.
+# WebP uploads are converted to PNG (.png key + image/png) client-side before S3 upload.
+SUPPORTED_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 TRANSIENT_AWS_ERROR_CODES = {
     "Throttling",
     "ThrottlingException",
@@ -33,11 +38,12 @@ TRANSIENT_AWS_ERROR_CODES = {
     "InternalServerError",
     "SlowDown",
 }
-MISSING_OBJECT_ERROR_CODES = {"NoSuchKey", "404", "NotFound", "InvalidS3ObjectException"}
+MISSING_OBJECT_ERROR_CODES = {"NoSuchKey", "404", "NotFound"}
 PERMANENT_IMAGE_ERROR_CODES = {
     "InvalidImageFormatException",
     "ImageTooLargeException",
     "InvalidParameterException",
+    "InvalidS3ObjectException",
     "AccessDenied",
     "AccessDeniedException",
 }
@@ -238,6 +244,7 @@ def process_s3_record(
 
     # Idempotency guard 1: skip if this S3 key was already moderated and stored
     if _check_existing_result(s3_client, bucket, result_key, sleep_fn=sleep_fn):
+        logger.info("Duplicate S3 event skipped for %s (existing result: %s)", s3_key, result_key)
         return {
             "status": "duplicate_skipped",
             "id": record_id,
@@ -270,26 +277,40 @@ def process_s3_record(
     )
     elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
     filename = PurePosixPath(s3_key).name
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    model_version = str(rek_resp.get("ModerationModelVersion", "DetectModerationLabels"))
+    raw_rek_labels = list(rek_resp.get("ModerationLabels", []))
 
-    # Single-line JSON schema matching aws/athena_setup.sql
+    # Dual-compatible single-line JSON schema matching aws/athena_setup.sql:
+    # - Unified dashboard fields (id, filename, s3_key, predicted_label, confidence, ...)
+    # - Backward-compatible fields matching existing moderation_results records
+    #   (image, bucket, status, moderation_labels, moderation_model_version, processed_at)
     record = {
         "id": record_id,
         "filename": filename,
         "s3_key": s3_key,
+        "image": s3_key,
+        "bucket": bucket,
         "etag": etag,
+        "status": verdict["decision"],
         "predicted_label": verdict["predicted_label"],
         "confidence": verdict["confidence"],
         "all_scores": verdict["all_scores"],
         "rekognition_labels": verdict["rekognition_labels"],
+        "moderation_labels": raw_rek_labels,
         "decision": verdict["decision"],
+        "processing_mode": "aws",
         "processing_time_ms": elapsed_ms,
         "explanation": verdict["explanation"],
         "limitations_note": REKOGNITION_LIMITATIONS_NOTE,
-        "model_id": f"aws-rekognition:{rek_resp.get('ModerationModelVersion', 'DetectModerationLabels')}",
+        "model_id": f"aws-rekognition:{model_version}",
+        "moderation_model_version": model_version,
         "width": _parse_optional_int(obj_metadata.get("image-width")),
         "height": _parse_optional_int(obj_metadata.get("image-height")),
         "mode": obj_metadata.get("image-mode") or None,
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "original_filename": obj_metadata.get("original-filename") or filename,
+        "timestamp": now_utc,
+        "processed_at": now_utc,
     }
 
     payload_bytes = json.dumps(record, separators=(",", ":")).encode("utf-8")
@@ -373,8 +394,10 @@ def lambda_handler(
             elif outcome["status"] == "duplicate_skipped":
                 duplicate_count += 1
         except MissingS3ImageError as exc:
+            logger.warning("Missing S3 image for key '%s': %s", s3_key, exc)
             errors.append({"s3_key": s3_key, "error_type": "MissingS3Image", "message": str(exc)})
         except PermanentModerationError as exc:
+            logger.error("Permanent moderation error for key '%s': %s", s3_key, exc)
             errors.append({"s3_key": s3_key, "error_type": "PermanentModerationError", "message": str(exc)})
 
     status_code = 200 if not errors else 207

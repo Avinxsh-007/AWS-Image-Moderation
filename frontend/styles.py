@@ -119,6 +119,49 @@ def inject_custom_css() -> None:
                 font-weight: 600 !important;
             }}
 
+            /* Processing Mode Switcher Bar (Local AI vs AWS Cloud) */
+            .st-key-mode_switcher {{
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 0.45rem !important;
+                margin-bottom: 0.45rem !important;
+            }}
+            .st-key-mode_switcher > div {{
+                width: auto !important;
+                flex: 0 0 auto !important;
+            }}
+            .st-key-mode_switcher button {{
+                background-color: rgba(17, 28, 45, 0.78) !important;
+                border: 1px solid rgba(148, 163, 184, 0.24) !important;
+                border-radius: 999px !important;
+                padding: 0.28rem 0.85rem !important;
+                min-height: 0 !important;
+                height: auto !important;
+                line-height: 1.25 !important;
+                box-shadow: none !important;
+            }}
+            .st-key-mode_switcher button p {{
+                color: {PALETTE['text_secondary']} !important;
+                font-size: 0.8rem !important;
+                font-weight: 500 !important;
+                margin: 0 !important;
+                white-space: nowrap !important;
+            }}
+            .st-key-mode_switcher button:hover {{
+                border-color: {PALETTE['border_strong']} !important;
+            }}
+            .st-key-mode_switcher div[class*="st-key-mode_active_"] button {{
+                background: linear-gradient(135deg, rgba(34, 211, 238, 0.18) 0%, rgba(59, 130, 246, 0.18) 100%) !important;
+                border: 1px solid rgba(34, 211, 238, 0.6) !important;
+                box-shadow: 0 0 12px rgba(34, 211, 238, 0.15) !important;
+            }}
+            .st-key-mode_switcher div[class*="st-key-mode_active_"] button p {{
+                color: #F8FAFC !important;
+                font-weight: 600 !important;
+            }}
+
             @media (max-width: 768px) {{
                 .block-container {{
                     padding-top: 1.65rem;
@@ -288,6 +331,25 @@ def inject_custom_css() -> None:
                 border: 1px solid {PALETTE['review_border']};
                 box-shadow: 0 0 12px rgba(245, 158, 11, 0.16);
             }}
+            .mode-pill {{
+                display: inline-block;
+                padding: 0.22rem 0.65rem;
+                border-radius: 999px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                font-size: 0.72rem;
+                font-weight: 600;
+                letter-spacing: 0.05em;
+            }}
+            .mode-pill-local {{
+                background-color: rgba(20, 184, 166, 0.14);
+                color: #5EEAD4;
+                border: 1px solid rgba(20, 184, 166, 0.4);
+            }}
+            .mode-pill-aws {{
+                background-color: rgba(59, 130, 246, 0.16);
+                color: #60A5FA;
+                border: 1px solid rgba(59, 130, 246, 0.45);
+            }}
 
             /* Buttons */
             .stButton > button[kind="primary"] {{
@@ -348,21 +410,27 @@ def render_soc_banner(
     storage_label: str = "SQLite + Local Vault",
     device_label: str = "CPU",
 ) -> None:
-    """Render a compact single-row cyber-security operations header."""
-    del backend_mode  # Local version only; AWS integration is disabled
+    """Render a compact single-row cyber-security operations header for Local or AWS mode."""
     safe_model = html.escape(model_id)
     safe_storage = html.escape(storage_label)
     safe_device = html.escape(device_label.upper())
+
+    if backend_mode == "aws":
+        status_text = "AWS CLOUD MODE"
+        dot_style = "background-color:#3B82F6; box-shadow:0 0 8px #3B82F6;"
+    else:
+        status_text = f"LOCAL {safe_device} ONLINE"
+        dot_style = ""
 
     st.markdown(
         f"""
         <div class="soc-banner">
             <div class="soc-brand-row">
                 <span class="soc-banner-title">🛡️ AI Image Moderator — Cyber SOC</span>
-                <span class="soc-banner-sub">Model: <code>{safe_model}</code></span>
+                <span class="soc-banner-sub">Engine: <code>{safe_model}</code></span>
             </div>
             <div class="soc-status-group">
-                <span class="soc-status-online"><span class="soc-dot"></span> LOCAL {safe_device} ONLINE</span>
+                <span class="soc-status-online"><span class="soc-dot" style="{dot_style}"></span> {status_text}</span>
                 <span>{safe_storage} • {total_records} record(s)</span>
             </div>
         </div>
@@ -412,3 +480,10 @@ def render_decision_badge(decision: str) -> str:
     clean = html.escape(decision.upper())
     css_class = f"badge-{clean}" if clean in {"SAFE", "FLAGGED", "REVIEW"} else "badge-REVIEW"
     return f'<span class="decision-badge {css_class}">{clean}</span>'
+
+
+def render_mode_badge(mode: str) -> str:
+    """Return HTML markup distinguishing Local AI Mode vs AWS Cloud Mode."""
+    if str(mode).lower() == "aws":
+        return '<span class="mode-pill mode-pill-aws">AWS CLOUD • REKOGNITION</span>'
+    return '<span class="mode-pill mode-pill-local">LOCAL AI • FALCONSAI</span>'

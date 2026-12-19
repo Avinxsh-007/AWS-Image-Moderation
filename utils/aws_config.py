@@ -6,7 +6,7 @@ access keys or secrets in source code.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
 if TYPE_CHECKING:
@@ -25,14 +25,14 @@ class AWSConfig:
     """Configuration for optional AWS S3, Lambda, Rekognition, and Athena integration."""
 
     backend: str = "local"
-    region: str = "us-east-1"
+    region: str = "ap-south-1"
     s3_bucket: str = ""
     s3_uploads_prefix: str = "uploads/"
     s3_results_prefix: str = "results/"
     athena_results_prefix: str = "athena-results/"
     athena_output_location: str = ""
     athena_database: str = "image_moderation_db"
-    athena_table: str = "moderation_records"
+    athena_table: str = "moderation_results"
     athena_workgroup: str = "primary"
     rekognition_min_confidence: float = 50.0
     profile_name: Optional[str] = None
@@ -79,7 +79,7 @@ def load_aws_config() -> AWSConfig:
     region = (
         os.getenv("AWS_REGION")
         or os.getenv("AWS_DEFAULT_REGION")
-        or "us-east-1"
+        or "ap-south-1"
     ).strip()
     s3_bucket = os.getenv("AWS_S3_BUCKET", "").strip()
     s3_uploads_prefix = _normalize_prefix(
@@ -96,7 +96,7 @@ def load_aws_config() -> AWSConfig:
     )
     athena_output_location = os.getenv("AWS_ATHENA_OUTPUT_LOCATION", "").strip()
     athena_database = os.getenv("AWS_ATHENA_DATABASE", "image_moderation_db").strip()
-    athena_table = os.getenv("AWS_ATHENA_TABLE", "moderation_records").strip()
+    athena_table = os.getenv("AWS_ATHENA_TABLE", "moderation_results").strip()
     athena_workgroup = os.getenv("AWS_ATHENA_WORKGROUP", "primary").strip()
 
     raw_min_conf = os.getenv("AWS_REKOGNITION_MIN_CONFIDENCE", "50.0").strip()
@@ -125,18 +125,36 @@ def load_aws_config() -> AWSConfig:
     )
 
 
+def with_backend_mode(config: AWSConfig, mode: str) -> AWSConfig:
+    """Return a copy of AWSConfig with an explicit backend mode ('local' or 'aws')."""
+    normalized = (mode or "local").strip().lower()
+    if normalized not in VALID_BACKENDS:
+        raise ValueError(
+            f"Unsupported MODERATION_BACKEND '{mode}'. Expected 'local' or 'aws'."
+        )
+    return replace(config, backend=normalized)
+
+
 def is_aws_configured(config: Optional[AWSConfig] = None) -> Tuple[bool, List[str]]:
-    """Validate locally whether required AWS settings are populated (no network calls)."""
+    """Validate required AWS settings without making network calls."""
     cfg = config or load_aws_config()
     missing: List[str] = []
+
     if not cfg.region:
         missing.append("AWS_REGION")
+
     if not cfg.s3_bucket:
         missing.append("AWS_S3_BUCKET")
+
     if not cfg.athena_database:
         missing.append("AWS_ATHENA_DATABASE")
+
     if not cfg.athena_table:
         missing.append("AWS_ATHENA_TABLE")
+
+    if not cfg.resolved_athena_output_location:
+        missing.append("AWS_ATHENA_OUTPUT_LOCATION")
+
     return len(missing) == 0, missing
 
 

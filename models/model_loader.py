@@ -66,27 +66,33 @@ def download_model_locally(
     return target_dir
 
 
+
 def load_local_model(
     model_dir: Path = LOCAL_MODEL_DIR,
     allow_download: bool = True,
     device: Optional[str] = None,
 ) -> Tuple[AutoImageProcessor, AutoModelForImageClassification]:
     """Load processor and ViT model from local disk (downloading once if needed)."""
-    ensure_sufficient_memory()
 
+    # 1. Check model availability before checking system memory.
     if not is_model_downloaded(model_dir):
-        if allow_download:
-            download_model_locally(model_id=MODEL_ID, target_dir=model_dir)
-        else:
+        if not allow_download:
             raise ModelNotFoundError(
                 f"Local model files were not found in '{model_dir}'. "
                 "Allow automatic download on first run while connected to the "
                 "internet to download Falconsai/nsfw_image_detection locally."
             )
 
+        # Download function performs its own memory check.
+        download_model_locally(model_id=MODEL_ID, target_dir=model_dir)
+
+    # 2. Check memory only after confirming model availability.
+    ensure_sufficient_memory()
+
     target_device = resolve_device(device)
+
     try:
-        # local_files_only=True guarantees zero external network calls after setup
+        # Local-only loading prevents external network calls.
         processor = AutoImageProcessor.from_pretrained(
             str(model_dir),
             local_files_only=True,
@@ -97,27 +103,32 @@ def load_local_model(
         )
         model.to(torch.device(target_device))
         model.eval()
+
         return processor, model
+
     except FileNotFoundError as exc:
         raise ModelNotFoundError(
             f"Missing model file in '{model_dir}': {exc}"
         ) from exc
+
     except MemoryError as exc:
         raise InsufficientMemoryError(
             "Insufficient RAM to load the local AI model into memory."
         ) from exc
+
     except RuntimeError as exc:
         if "out of memory" in str(exc).lower():
             if target_device == "cuda":
-                # Gracefully retry on CPU if optional GPU VRAM is insufficient
                 return load_local_model(
                     model_dir=model_dir,
                     allow_download=False,
                     device="cpu",
                 )
+
             raise InsufficientMemoryError(
                 "PyTorch ran out of memory while loading the model."
             ) from exc
+
         raise ModelNotFoundError(
             f"Failed to load local model from '{model_dir}': {exc}"
         ) from exc

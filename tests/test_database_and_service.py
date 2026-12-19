@@ -1,6 +1,7 @@
 """Tests for SQLite persistence across restarts, filtering, and safe clearing."""
 
 from pathlib import Path
+import sqlite3
 
 from database.sqlite_store import ModerationHistoryStore
 from models.classifier import LocalImageModeratorModel
@@ -41,6 +42,8 @@ def test_sqlite_persistence_survives_restart_and_supports_filters(
     )
     assert rec1["id"] == 1
     assert rec2["id"] == 2
+    assert rec1["processing_mode"] == "local"
+    assert rec2["processing_mode"] == "local"
 
     # Simulate an application restart by creating a brand-new ModerationHistoryStore
     store_after_restart = ModerationHistoryStore(db_path)
@@ -86,3 +89,62 @@ def test_sqlite_persistence_survives_restart_and_supports_filters(
     assert files_deleted == 3
     assert (test_data_dir / ".gitkeep").is_file()
     assert original_img.is_file()
+
+
+def test_sqlite_migrates_legacy_schema_without_processing_mode(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy.db"
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE moderation_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                local_image_path TEXT,
+                predicted_label TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                all_scores_json TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                processing_time_ms REAL NOT NULL,
+                explanation TEXT NOT NULL,
+                limitations_note TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                width INTEGER,
+                height INTEGER,
+                mode TEXT,
+                timestamp TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO moderation_records (
+                filename, local_image_path, predicted_label, confidence,
+                all_scores_json, decision, processing_time_ms, explanation,
+                limitations_note, model_id, width, height, mode, timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "old_sample.png",
+                None,
+                "normal",
+                0.98,
+                '{"normal": 0.98, "nsfw": 0.02}',
+                "SAFE",
+                123.4,
+                "Legacy local record",
+                "Local model limitations",
+                "Falconsai/nsfw_image_detection",
+                256,
+                256,
+                "RGB",
+                "2026-12-01 10:00:00",
+            ),
+        )
+        conn.commit()
+
+    store = ModerationHistoryStore(db_path)
+    records = store.fetch_records()
+    assert len(records) == 1
+    assert records[0]["filename"] == "old_sample.png"
+    assert records[0]["processing_mode"] == "local"
+    assert records[0]["decision"] == "SAFE"

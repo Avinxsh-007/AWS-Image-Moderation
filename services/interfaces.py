@@ -77,3 +77,11 @@ class ModerationServiceProtocol(Protocol):
         test_data_dir: Path = ...,
     ) -> Dict[str, Any]:
         """Run moderation, store the image/result, and return the standardized record."""
+
+
+@runtime_checkable
+class RemotePreviewProtocol(Protocol):
+    """Optional capability for services that fetch stored remote image previews (e.g. S3)."""
+
+    def fetch_image_bytes(self, s3_key: str) -> bytes:
+        """Fetch raw image bytes from remote storage without modifying it."""

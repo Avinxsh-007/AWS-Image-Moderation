@@ -46,6 +46,7 @@ class ModerationHistoryStore:
                     processing_time_ms REAL NOT NULL,
                     explanation TEXT NOT NULL,
                     model_id TEXT NOT NULL,
+                    processing_mode TEXT NOT NULL DEFAULT 'local',
                     width INTEGER,
                     height INTEGER,
                     mode TEXT,
@@ -53,6 +54,15 @@ class ModerationHistoryStore:
                 )
                 """
             )
+            # Non-destructive migration for existing SQLite databases created before processing_mode
+            existing_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(moderation_records)").fetchall()
+            }
+            if "processing_mode" not in existing_cols:
+                conn.execute(
+                    "ALTER TABLE moderation_records ADD COLUMN processing_mode TEXT NOT NULL DEFAULT 'local'"
+                )
             conn.commit()
 
     def save_record(self, record: Dict[str, Any]) -> int:
@@ -71,11 +81,12 @@ class ModerationHistoryStore:
                     processing_time_ms,
                     explanation,
                     model_id,
+                    processing_mode,
                     width,
                     height,
                     mode,
                     timestamp
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record["filename"],
@@ -87,6 +98,7 @@ class ModerationHistoryStore:
                     float(record["processing_time_ms"]),
                     record["explanation"],
                     record.get("model_id", MODEL_ID),
+                    record.get("processing_mode", "local"),
                     record.get("width"),
                     record.get("height"),
                     record.get("mode"),
@@ -133,6 +145,7 @@ class ModerationHistoryStore:
                 processing_time_ms,
                 explanation,
                 model_id,
+                processing_mode,
                 width,
                 height,
                 mode,

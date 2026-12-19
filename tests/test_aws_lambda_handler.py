@@ -143,6 +143,7 @@ def test_handler_processes_safe_image_and_writes_athena_json() -> None:
                     "image-width": "640",
                     "image-height": "480",
                     "image-mode": "RGB",
+                    "original-filename": "holiday_photo.webp",
                 }
             }
         }
@@ -180,6 +181,16 @@ def test_handler_processes_safe_image_and_writes_athena_json() -> None:
     assert record["mode"] == "RGB"
     assert 0.0 <= record["confidence"] <= 1.0
     assert record["processing_time_ms"] >= 0.0
+    # Dual-compatible fields for existing moderation_results Athena schema + unified dashboard
+    assert record["image"] == "uploads/20261216_photo 1.png"
+    assert record["bucket"] == "demo-bucket"
+    assert record["status"] == DECISION_SAFE
+    assert record["moderation_labels"] == []
+    assert record["rekognition_labels"] == []
+    assert record["moderation_model_version"] == "7.0"
+    assert record["processed_at"] == record["timestamp"]
+    assert record["processing_mode"] == "aws"
+    assert record["original_filename"] == "holiday_photo.webp"
 
 
 def test_duplicate_s3_event_does_not_create_duplicate_record_or_call_rekognition() -> None:
@@ -234,6 +245,7 @@ def test_missing_s3_image_returns_207_without_crashing() -> None:
         {"Records": [{"eventName": "ObjectRemoved:Delete", "s3": {"bucket": {"name": "b"}, "object": {"key": "uploads/a.png"}}}]},
         {"Records": [{"eventName": "ObjectCreated:Put", "s3": {"bucket": {"name": "b"}, "object": {"key": "results/a.json"}}}]},
         {"Records": [{"eventName": "ObjectCreated:Put", "s3": {"bucket": {"name": "b"}, "object": {"key": "uploads/notes.txt"}}}]},
+        {"Records": [{"eventName": "ObjectCreated:Put", "s3": {"bucket": {"name": "b"}, "object": {"key": "uploads/photo.webp"}}}]},
     ],
 )
 def test_invalid_s3_events_return_400(bad_event: Any) -> None:
