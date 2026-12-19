@@ -18,11 +18,50 @@ A dual-mode image moderation platform combining local AI inference with a server
 
 ### Local Mode
 
-Streamlit Dashboard → Local Moderation Engine → Local Database → Analytics Dashboard
+```text
+User
+  |
+  v
+Streamlit Dashboard
+  |
+  v
+Local Moderation Engine
+  |
+  v
+Local Database (SQLite)
+  |
+  v
+Dashboard Analytics
+```
 
 ### AWS Cloud Mode
 
-Streamlit Dashboard → Amazon S3 → AWS Lambda → Amazon Rekognition → Amazon S3 Results → Amazon Athena → Dashboard
+```text
+User
+  |
+  v
+Streamlit Dashboard
+  |
+  v
+Amazon S3 (Image Upload)
+  |
+  v
+AWS Lambda
+  |
+  v
+Amazon Rekognition
+  |
+  v
+Amazon S3 (Moderation Results)
+  |
+  v
+Amazon Athena
+  |
+  v
+Streamlit Dashboard (Analytics)
+```
+
+The Local and AWS modes provide separate execution paths through the same dashboard.
 
 ## Technology Stack
 
@@ -47,15 +86,16 @@ Uses AWS services for image processing and moderation. Requires an appropriately
 
 ## Project Setup
 
-1. Clone the repository.
-2. Create and activate a Python virtual environment.
-3. Install the required dependencies.
-4. Configure environment variables using `.env.example`.
-5. Start the Streamlit application.
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/Avinxsh-007/AWS-Image-Moderation.git
 cd AWS-Image-Moderation
+```
+
+### 2. Create a Virtual Environment
+
+```bash
 python -m venv .venv
 ```
 
@@ -65,23 +105,43 @@ Windows:
 .venv\Scripts\activate
 ```
 
-Install dependencies:
+### 3. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-Run:
+### 4. Configure Environment Variables
+
+Create a local `.env` file using `.env.example` as a reference and configure the settings required for your selected execution mode.
+
+Do not commit `.env` to GitHub.
+
+### 5. Run the Application
 
 ```bash
 streamlit run app.py
 ```
 
+Open the local URL displayed in your terminal.
+
 ## AWS Configuration
 
-Refer to the `aws/` directory for AWS configuration, Lambda deployment instructions and Athena setup.
+The AWS Cloud Mode requires an AWS account and appropriate IAM permissions.
 
-Do not commit AWS credentials or `.env` files to GitHub.
+The project uses the following AWS services:
+
+- **Amazon S3:** Stores uploaded images and moderation results.
+- **AWS Lambda:** Executes the serverless moderation workflow.
+- **Amazon Rekognition:** Detects moderation-related labels.
+- **Amazon Athena:** Queries stored moderation records.
+- **AWS IAM:** Controls access to AWS resources.
+
+Configuration templates, Lambda-related files, and Athena SQL instructions are available in the `aws/` and `aws_lambda/` directories.
+
+Environment-specific settings should be configured locally using `.env.example` as a reference.
+
+**Security:** Never upload AWS access keys, secret keys, or your `.env` file to GitHub.
 
 ## Project Status
 
@@ -99,7 +159,3 @@ Amazon Rekognition moderation results are automated predictions and should not b
 - Improved moderation analytics.
 - Additional moderation policy configurations.
 - Expanded automated testing.
-
-## License
-
-Add your chosen open-source license here before presenting the repository as an open-source project.
