@@ -39,10 +39,8 @@ class RekognitionThresholds:
 
     @property
     def effective_min_confidence(self) -> float:
-        """Compute DetectModerationLabels MinConfidence (0-100) aligned with safe_threshold."""
-        required_floor = max(10.0, round((1.0 - self.safe_threshold) * 100.0, 2))
-        return min(self.min_rekognition_confidence, required_floor)
-
+        """Return the independent Rekognition API detection threshold."""
+        return self.min_rekognition_confidence
 
 def _clamp_01(value: float) -> float:
     return max(0.0, min(1.0, float(value)))
@@ -53,8 +51,9 @@ def evaluate_rekognition_labels(
     thresholds: Optional[RekognitionThresholds] = None,
     min_confidence_used: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Map Rekognition DetectModerationLabels output into SAFE, FLAGGED, or REVIEW."""
+    """Map Rekognition labels into SAFE, FLAGGED, or REVIEW."""
     t = thresholds or RekognitionThresholds()
+
     used_min_conf = (
         float(min_confidence_used)
         if min_confidence_used is not None
@@ -68,115 +67,88 @@ def evaluate_rekognition_labels(
         name = str(item.get("Name", "")).strip()
         if not name:
             continue
-        raw_conf = float(item.get("Confidence", 0.0))
-        norm_conf = _clamp_01(raw_conf / 100.0)
+
+        try:
+            raw_conf = float(item.get("Confidence", 0.0))
+        except (TypeError, ValueError):
+            continue
+
+        if not 0.0 <= raw_conf <= 100.0:
+            continue
+
+        norm_conf = raw_conf / 100.0
         parent = str(item.get("ParentName", "")).strip()
-        normalized_labels.append(
-            {
-                "name": name,
-                "parent_name": parent,
-                "confidence": round(norm_conf, 6),
-                "raw_confidence": round(raw_conf, 4),
-            }
-        )
-        # Keep highest confidence if both parent and sub-label appear with same name
+
+        normalized_labels.append({
+            "name": name,
+            "parent_name": parent,
+            "confidence": round(norm_conf, 6),
+            "raw_confidence": round(raw_conf, 4),
+        })
+
         if name not in all_scores or norm_conf > all_scores[name]:
             all_scores[name] = round(norm_conf, 6)
 
-    # Case 1: Rekognition returned no moderation labels above used_min_conf
+    # Case 1: Rekognition returned no moderation labels above used_min_conf.
+    # No detected labels do not establish a numerical safe probability.
     if not normalized_labels:
-        implied_safe_floor = _clamp_01(1.0 - (used_min_conf / 100.0))
-        all_scores["safe_normal"] = round(implied_safe_floor, 6)
+        safe_min_conf_limit = (1.0 - t.safe_threshold) * 100.0
 
-        if implied_safe_floor >= t.safe_threshold:
+        if used_min_conf <= safe_min_conf_limit:
             return {
                 "decision": DECISION_SAFE,
                 "predicted_label": "safe_normal",
-                "confidence": round(implied_safe_floor, 6),
-                "all_scores": all_scores,
+                "confidence": None,
+                "all_scores": {},
                 "rekognition_labels": [],
                 "explanation": (
-                    f"SAFE: Amazon Rekognition detected no moderation labels above "
-                    f"{used_min_conf:.1f}% sensitivity, establishing at least "
-                    f"{implied_safe_floor * 100:.1f}% safe margin (meeting "
-                    f"safe_threshold {t.safe_threshold * 100:.0f}%). "
-                    "Not guaranteed proof across custom policies."
+                    "SAFE: No moderation labels were returned at the configured "
+                    f"{used_min_conf:.1f}% detection threshold. The configured "
+                    "detection sensitivity meets the application's safe-policy "
+                    "requirement. This is not a numerical safety probability "
+                    "or a guarantee that the image is safe."
                 ),
             }
 
         return {
             "decision": DECISION_REVIEW,
             "predicted_label": "safe_normal",
-            "confidence": round(implied_safe_floor, 6),
-            "all_scores": all_scores,
+            "confidence": None,
+            "all_scores": {},
             "rekognition_labels": [],
             "explanation": (
-                f"REVIEW: No Rekognition labels exceeded {used_min_conf:.1f}%, "
-                f"which yields an implied safe margin of {implied_safe_floor * 100:.1f}% "
-                f"(below safe_threshold {t.safe_threshold * 100:.0f}%). Manual review recommended."
+                "REVIEW: No moderation labels were returned, but the configured "
+                f"detection threshold ({used_min_conf:.1f}%) is too coarse for "
+                f"the application's safe-policy requirement "
+                f"({safe_min_conf_limit:.1f}% maximum). Manual review recommended."
             ),
         }
 
-    # Case 2: At least one moderation label was returned
     top_item = max(normalized_labels, key=lambda x: x["confidence"])
     top_name = top_item["name"]
     top_conf = top_item["confidence"]
-    all_scores.setdefault("safe_normal", round(_clamp_01(1.0 - top_conf), 6))
 
     if top_conf >= t.flag_threshold:
-        return {
-            "decision": DECISION_FLAGGED,
-            "predicted_label": top_name,
-            "confidence": round(top_conf, 6),
-            "all_scores": all_scores,
-            "rekognition_labels": normalized_labels,
-            "explanation": (
-                f"FLAGGED: Amazon Rekognition detected '{top_name}' at "
-                f"{top_conf * 100:.1f}% confidence, meeting or exceeding "
-                f"flag_threshold ({t.flag_threshold * 100:.0f}%)."
-            ),
-        }
-
-    if top_conf >= t.review_floor:
-        return {
-            "decision": DECISION_REVIEW,
-            "predicted_label": top_name,
-            "confidence": round(top_conf, 6),
-            "all_scores": all_scores,
-            "rekognition_labels": normalized_labels,
-            "explanation": (
-                f"REVIEW: Amazon Rekognition detected '{top_name}' at "
-                f"{top_conf * 100:.1f}% confidence, which is below flag_threshold "
-                f"({t.flag_threshold * 100:.0f}%) but above review_floor "
-                f"({t.review_floor * 100:.0f}%). Manual review is required."
-            ),
-        }
-
-    # Label was weak (< review_floor); check whether remaining safe confidence meets safe_threshold
-    safe_conf = all_scores["safe_normal"]
-    if safe_conf >= t.safe_threshold:
-        return {
-            "decision": DECISION_SAFE,
-            "predicted_label": "safe_normal",
-            "confidence": round(safe_conf, 6),
-            "all_scores": all_scores,
-            "rekognition_labels": normalized_labels,
-            "explanation": (
-                f"SAFE: Low-signal label '{top_name}' ({top_conf * 100:.1f}%) remained "
-                f"below review_floor ({t.review_floor * 100:.0f}%), leaving "
-                f"{safe_conf * 100:.1f}% safe confidence."
-            ),
-        }
+        decision = DECISION_FLAGGED
+        explanation = (
+            f"FLAGGED: Rekognition detected '{top_name}' at "
+            f"{top_conf * 100:.1f}% confidence, meeting the "
+            f"flag threshold of {t.flag_threshold * 100:.0f}%."
+        )
+    else:
+        decision = DECISION_REVIEW
+        explanation = (
+            f"REVIEW: Rekognition detected '{top_name}' at "
+            f"{top_conf * 100:.1f}% confidence, below the "
+            f"flag threshold of {t.flag_threshold * 100:.0f}%. "
+            "Manual review is recommended."
+        )
 
     return {
-        "decision": DECISION_REVIEW,
+        "decision": decision,
         "predicted_label": top_name,
         "confidence": round(top_conf, 6),
         "all_scores": all_scores,
         "rekognition_labels": normalized_labels,
-        "explanation": (
-            f"REVIEW: Borderline Rekognition signal '{top_name}' ({top_conf * 100:.1f}%) "
-            f"leaves {safe_conf * 100:.1f}% safe confidence (below safe_threshold "
-            f"{t.safe_threshold * 100:.0f}%). Manual review recommended."
-        ),
+        "explanation": explanation,
     }

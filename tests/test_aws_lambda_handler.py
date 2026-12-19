@@ -111,7 +111,9 @@ def test_rekognition_policy_decisions_and_thresholds() -> None:
     safe_res = evaluate_rekognition_labels([], thresholds=thresholds)
     assert safe_res["decision"] == DECISION_SAFE
     assert safe_res["predicted_label"] == "safe_normal"
-    assert safe_res["confidence"] >= 0.75
+    assert safe_res["confidence"] is None
+    assert "safe_normal" not in safe_res["all_scores"]
+    assert safe_res["rekognition_labels"] == []
 
     flagged_res = evaluate_rekognition_labels(
         [{"Name": "Explicit Nudity", "ParentName": "", "Confidence": 88.5}],
@@ -179,7 +181,7 @@ def test_handler_processes_safe_image_and_writes_athena_json() -> None:
     assert record["width"] == 640
     assert record["height"] == 480
     assert record["mode"] == "RGB"
-    assert 0.0 <= record["confidence"] <= 1.0
+    assert record["confidence"] is None
     assert record["processing_time_ms"] >= 0.0
     # Dual-compatible fields for existing moderation_results Athena schema + unified dashboard
     assert record["image"] == "uploads/20261216_photo 1.png"

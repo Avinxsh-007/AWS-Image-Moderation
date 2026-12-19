@@ -4,6 +4,7 @@ Designed for optional AWS mode ('MODERATION_BACKEND=aws'). Local SQLite remains
 the default until AWS mode is explicitly configured and enabled.
 """
 
+import math
 import json
 from pathlib import Path
 import re
@@ -79,12 +80,12 @@ def _parse_athena_map_or_json(raw_val: Optional[str]) -> Dict[str, float]:
 
 
 def _parse_labels_json(raw_val: Optional[str]) -> List[Dict[str, Any]]:
-    """Parse Athena JSON-formatted array of Rekognition label dicts safely."""
+    """Parse Athena JSON-formatted Rekognition labels safely."""
     if not raw_val:
         return []
 
     text = raw_val.strip()
-    if not text or text in ("[]", "null"):
+    if not text or text.lower() in ("[]", "null"):
         return []
 
     try:
@@ -101,31 +102,41 @@ def _parse_labels_json(raw_val: Optional[str]) -> List[Dict[str, Any]]:
         if not isinstance(item, dict):
             continue
 
-        name = str(
-            item.get("name") or item.get("Name") or ""
-        ).strip()
-
+        name = str(item.get("name") or item.get("Name") or "").strip()
         if not name:
             continue
 
-        raw_conf = item.get("raw_confidence")
-
-        if raw_conf is None:
-            raw_conf = item.get("Confidence")
-
-        if raw_conf is None:
-            raw_conf = item.get("confidence", 0.0)
+        # Explicit raw_confidence and AWS Confidence are percentages.
+        if item.get("raw_confidence") is not None:
+            value = item["raw_confidence"]
+            is_percentage = True
+        elif item.get("Confidence") is not None:
+            value = item["Confidence"]
+            is_percentage = True
+        else:
+            # The application's lowercase confidence is normalized (0–1).
+            value = item.get("confidence", 0.0)
+            is_percentage = False
 
         try:
-            raw_pct = float(raw_conf)
+            confidence_value = float(value)
         except (TypeError, ValueError):
+            continue
+
+        if not math.isfinite(confidence_value):
+            continue
+
+        if is_percentage:
+            raw_pct = confidence_value
+        elif 0.0 <= confidence_value <= 1.0:
+            raw_pct = confidence_value * 100.0
+        elif 1.0 < confidence_value <= 100.0:
+            raw_pct = confidence_value
+        else:
             continue
 
         if not 0.0 <= raw_pct <= 100.0:
             continue
-
-        # Rekognition confidence is expressed as a percentage.
-        norm_conf = raw_pct / 100.0
 
         parent = str(
             item.get("parent_name")
@@ -137,7 +148,7 @@ def _parse_labels_json(raw_val: Optional[str]) -> List[Dict[str, Any]]:
         normalized.append({
             "name": name,
             "parent_name": parent,
-            "confidence": round(norm_conf, 6),
+            "confidence": round(raw_pct / 100.0, 6),
             "raw_confidence": round(raw_pct, 4),
         })
 
@@ -341,7 +352,7 @@ class AthenaHistoryStore:
         params: List[str] = []
 
         if search_query and search_query.strip():
-            clauses.append("LOWER(COALESCE(filename, regexp_extract(image, '[^/]+$', 1), '')) LIKE ?")
+            clauses.append("LOWER(COALESCE(filename, regexp_extract(image, '([^/]+)$', 1), '')) LIKE ?")
             params.append(f"%{search_query.strip().lower()}%")
 
         if decisions:
@@ -361,7 +372,7 @@ class AthenaHistoryStore:
         sql = (
             f"SELECT "
             f"COALESCE(id, image) AS id, "
-            f"COALESCE(filename, regexp_extract(image, '[^/]+$', 1)) AS filename, "
+            f"COALESCE(filename, regexp_extract(image, '([^/]+)$', 1)) AS filename, "
             f"COALESCE(s3_key, image) AS s3_key, "
             f"COALESCE(predicted_label, '') AS predicted_label, "
             f"COALESCE(confidence, 0.0) AS confidence, "

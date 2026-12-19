@@ -225,7 +225,12 @@ def build_confidence_histogram(df: pd.DataFrame, mode: str = "local") -> go.Figu
 def build_activity_timeline_chart(df: pd.DataFrame) -> go.Figure:
     """Build a timeline chart of moderation activity over time."""
     plot_df = df.copy()
-    plot_df["parsed_time"] = pd.to_datetime(plot_df["timestamp"])
+    plot_df["parsed_time"] = pd.to_datetime(
+        plot_df["timestamp"],
+        format="mixed",
+        errors="coerce",
+        utc=True
+    )
     plot_df = plot_df.sort_values("parsed_time")
     plot_df["minute_bucket"] = plot_df["parsed_time"].dt.strftime("%Y-%m-%d %H:%M")
 

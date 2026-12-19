@@ -233,7 +233,7 @@ def test_athena_store_parameterized_queries_and_pagination() -> None:
     # Ensure user input was passed in ExecutionParameters, not interpolated into QueryString
     started = athena.started_queries[0]
     assert "DROP TABLE" not in started["QueryString"]
-    assert "LOWER(COALESCE(filename, regexp_extract(image, '[^/]+$', 1), '')) LIKE ?" in started["QueryString"]
+    assert "LOWER(COALESCE(filename, regexp_extract(image, '([^/]+)$', 1), '')) LIKE ?" in started["QueryString"]
     assert "UPPER(COALESCE(decision, status, 'REVIEW')) IN (?, ?)" in started["QueryString"]
     assert started["ExecutionParameters"] == ["%beach'; drop table x; --%", "SAFE", "FLAGGED"]
     assert started["ResultConfiguration"]["OutputLocation"] == "s3://test-moderation-bucket/athena-queries/"

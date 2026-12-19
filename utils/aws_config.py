@@ -34,7 +34,7 @@ class AWSConfig:
     athena_database: str = "image_moderation_db"
     athena_table: str = "moderation_results"
     athena_workgroup: str = "primary"
-    rekognition_min_confidence: float = 50.0
+    rekognition_min_confidence: float = 25.0
     profile_name: Optional[str] = None
 
     def __post_init__(self) -> None:
@@ -99,7 +99,7 @@ def load_aws_config() -> AWSConfig:
     athena_table = os.getenv("AWS_ATHENA_TABLE", "moderation_results").strip()
     athena_workgroup = os.getenv("AWS_ATHENA_WORKGROUP", "primary").strip()
 
-    raw_min_conf = os.getenv("AWS_REKOGNITION_MIN_CONFIDENCE", "50.0").strip()
+    raw_min_conf = os.getenv("AWS_REKOGNITION_MIN_CONFIDENCE", "25.0").strip()
     try:
         min_conf = float(raw_min_conf)
     except ValueError as exc:

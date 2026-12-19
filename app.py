@@ -56,10 +56,7 @@ def get_cached_moderator_model() -> LocalImageModeratorModel:
 def _init_session_state() -> None:
     """Initialize UI state for mode switching, active page, thresholds, and preview."""
     if "processing_mode" not in st.session_state:
-        try:
-            st.session_state["processing_mode"] = get_moderation_backend()
-        except ValueError:
-            st.session_state["processing_mode"] = "local"
+        st.session_state["processing_mode"] = "local"
     if "active_page" not in st.session_state or st.session_state["active_page"] not in NAV_ICONS:
         st.session_state["active_page"] = "Dashboard Overview"
     if "latest_record" not in st.session_state:
